@@ -10,7 +10,10 @@ summarizeProfiles(profiles)
 \item{profiles}{A tibble from \code{\link[=buildProfiles]{buildProfiles()}}.}
 }
 \value{
-A named list of summary statistics.
+A named list of summary statistics. \code{event_counts} counts
+events by type (with an \code{MXE} entry, two events per pair, only when
+profiles were built with \code{mxe_as_event = TRUE});
+\code{n_mxe_pairs} counts mutually exclusive exon pairs.
 }
 \description{
 Compute summary statistics across a set of splicing choice profiles.

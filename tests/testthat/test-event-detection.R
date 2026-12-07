@@ -196,3 +196,76 @@ test_that("splice_site_threshold is validated", {
                  "splice_site_threshold")
   }
 })
+
+# Mutually exclusive exons ---------------------------------------------------
+
+.mxeExons <- function(starts, ends, id) {
+  data.frame(chr = "chr1", exon_start = as.integer(starts),
+             exon_end = as.integer(ends), strand = "+", gene_id = "g",
+             transcript_id = id)
+}
+
+test_that("an SE LOSS and SE GAIN with nothing between them are flagged MXE", {
+  ref <- .mxeExons(c(100, 300, 700), c(200, 400, 800), "ref")
+  cmp <- .mxeExons(c(100, 500, 700), c(200, 600, 800), "cmp")
+  ev <- detectEvents(ref, cmp, "g", "ref", "cmp", "+")
+  se <- ev[ev$event_type == "SE", ]
+  expect_equal(nrow(se), 2L)
+  expect_setequal(se$direction, c("LOSS", "GAIN"))
+  expect_equal(se$mxe_id, c(1L, 1L))
+  expect_true(all(is.na(ev$mxe_id[ev$event_type != "SE"])))
+
+  ev2 <- detectEvents(ref, cmp, "g", "ref", "cmp", "+", mxe_as_event = TRUE)
+  expect_equal(sum(ev2$event_type == "MXE"), 2L)
+  expect_equal(sum(ev2$event_type == "SE"), 0L)
+  expect_setequal(ev2$direction[ev2$event_type == "MXE"], c("LOSS", "GAIN"))
+
+  for (e in list(ev, ev2)) {
+    rec <- reconstructReference(cmp, e)
+    expect_equal(verifyReconstruction(ref, rec, "+")$status, "PASS")
+  }
+})
+
+test_that("an exon between the two SE exons means no MXE", {
+  ref <- .mxeExons(c(100, 300, 450, 700), c(200, 400, 470, 800), "ref")
+  cmp <- .mxeExons(c(100, 450, 500, 700), c(200, 470, 600, 800), "cmp")
+  ev <- detectEvents(ref, cmp, "g", "ref", "cmp", "+", mxe_as_event = TRUE)
+  expect_equal(sum(ev$event_type == "SE"), 2L)
+  expect_true(all(is.na(ev$mxe_id)))
+})
+
+test_that("MXE detection works on the minus strand", {
+  ref <- .mxeExons(c(100, 300, 700), c(200, 400, 800), "ref"); ref$strand <- "-"
+  cmp <- .mxeExons(c(100, 500, 700), c(200, 600, 800), "cmp"); cmp$strand <- "-"
+  ev <- detectEvents(ref, cmp, "g", "ref", "cmp", "-", mxe_as_event = TRUE)
+  expect_equal(sum(ev$event_type == "MXE"), 2L)
+  rec <- reconstructReference(cmp, ev)
+  expect_equal(verifyReconstruction(ref, rec, "-")$status, "PASS")
+})
+
+test_that("mxe_as_event keeps every test pair reconstructable", {
+  for (i in seq_len(nrow(test_pairs_raw))) {
+    p <- test_pairs_raw[i, ]
+    r <- test_exons[test_exons$gene_id == p$gene_id &
+                    test_exons$isoform_id == p$isoform_A, ]
+    cmp <- test_exons[test_exons$gene_id == p$gene_id &
+                      test_exons$isoform_id == p$isoform_B, ]
+    s <- unique(r$strand)[1]
+    ev <- detectEvents(r, cmp, p$gene_id, p$isoform_A, p$isoform_B, s,
+                       mxe_as_event = TRUE)
+    if (nrow(ev) == 0) next
+    rec <- reconstructReference(
+      cmp[, c("chr", "exon_start", "exon_end", "strand", "gene_id",
+              "transcript_id")], ev)
+    expect_equal(verifyReconstruction(r, rec, s)$status, "PASS",
+                 info = paste(p$isoform_A, p$isoform_B))
+  }
+})
+
+test_that("mxe_as_event is validated", {
+  ref <- .mxeExons(100, 200, "ref")
+  for (bad in list(NA, "yes", c(TRUE, FALSE), 1)) {
+    expect_error(detectEvents(ref, ref, "g", "ref", "ref", "+",
+                              mxe_as_event = bad), "mxe_as_event")
+  }
+})

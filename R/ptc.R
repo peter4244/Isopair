@@ -321,7 +321,7 @@ analyzeFrameDisruption <- function(profiles, cds_metadata) {
 
   .Deprecated("analyzeFrameWalk")
 
-  frameshift_types <- c("SE", "Missing_Internal", "A5SS", "A3SS",
+  frameshift_types <- c("SE", "MXE", "Missing_Internal", "A5SS", "A3SS",
                          "Partial_IR_5", "Partial_IR_3")
 
   # Run the full frame walk analysis
@@ -502,7 +502,7 @@ analyzeFrameDisruption <- function(profiles, cds_metadata) {
 #' @importFrom tibble tibble
 analyzeFrameWalk <- function(profiles, cds_metadata, ptc_table = NULL) {
 
-  frameshift_types <- c("SE", "Missing_Internal", "A5SS", "A3SS",
+  frameshift_types <- c("SE", "MXE", "Missing_Internal", "A5SS", "A3SS",
                          "Partial_IR_5", "Partial_IR_3")
 
   # CDS lookup — if coding_status column exists, filter to "coding" rows;

@@ -1,3 +1,21 @@
+# Isopair 0.99.6
+
+## New features
+
+* Mutually exclusive exons. An SE LOSS exon and an SE GAIN exon that do not
+  overlap and have no exon of either isoform between them form a mutually
+  exclusive exon (MXE) pair. `detectEvents()` always flags them in a new
+  `mxe_id` column (NA for other events), and `buildProfiles()` counts them in a
+  new `n_mxe` column. Event types and SE counts are unchanged by default.
+* New argument `mxe_as_event` in `detectEvents()` and `buildProfiles()`
+  (default FALSE). With TRUE, the two events of each pair are reported as
+  event type `"MXE"`, keeping their LOSS/GAIN direction. Reconstruction, PTC
+  attribution (`analyzeFrameWalk()`), `testCooccurrence()` and
+  `comparePairSets()` handle the MXE type; `summarizeProfiles()` reports
+  `n_mxe_pairs` and, when relabelled, an `MXE` event count.
+* The vignette has a new section, "Skipped exons, cassette exons and mutually
+  exclusive exons".
+
 # Isopair 0.99.5
 
 ## New features

@@ -29,10 +29,9 @@ testCooccurrence <- function(profiles, stratify_by = NULL) {
   # Add binary event indicators
   profiles <- .addEventBinary(profiles)
 
-  event_flags <- c("has_alt_tss", "has_alt_tes", "has_a5ss", "has_a3ss",
-                    "has_se", "has_missing_internal", "has_ir", "has_partial_ir")
-  event_names <- c("Alt_TSS", "Alt_TES", "A5SS", "A3SS",
-                    "SE", "Missing_Internal", "IR", "Partial_IR")
+  fs <- .eventFlagSet(profiles)
+  event_flags <- fs$flags
+  event_names <- fs$names
   names(event_names) <- event_flags
 
   # Generate all pairwise combinations
@@ -82,7 +81,33 @@ testCooccurrence <- function(profiles, stratify_by = NULL) {
   profiles$has_missing_internal <- as.integer(profiles$n_missing_internal > 0L)
   profiles$has_ir <- as.integer((profiles$n_ir + profiles$n_ir_diff) > 0L)
   profiles$has_partial_ir <- as.integer(profiles$n_partial_ir > 0L)
+  n_mxe <- if ("n_mxe" %in% names(profiles)) profiles$n_mxe else 0L
+  profiles$has_mxe <- as.integer(n_mxe > 0L)
   profiles
+}
+
+# TRUE when any profile carries events relabelled "MXE" (mxe_as_event = TRUE).
+#' @keywords internal
+.mxeRelabelled <- function(profiles) {
+  if (!"detailed_events" %in% names(profiles)) return(FALSE)
+  any(vapply(profiles$detailed_events, function(d) {
+    !is.null(d) && "event_type" %in% names(d) && any(d$event_type == "MXE")
+  }, logical(1)))
+}
+
+# Event categories tested per profile. MXE is added only when events were
+# relabelled with mxe_as_event = TRUE; otherwise MXE halves count as SE.
+#' @keywords internal
+.eventFlagSet <- function(...) {
+  flags <- c("has_alt_tss", "has_alt_tes", "has_a5ss", "has_a3ss",
+             "has_se", "has_missing_internal", "has_ir", "has_partial_ir")
+  nms <- c("Alt_TSS", "Alt_TES", "A5SS", "A3SS",
+           "SE", "Missing_Internal", "IR", "Partial_IR")
+  if (any(vapply(list(...), .mxeRelabelled, logical(1)))) {
+    flags <- c(flags, "has_mxe")
+    nms <- c(nms, "MXE")
+  }
+  list(flags = flags, names = nms)
 }
 
 

@@ -13,7 +13,8 @@ detectEvents(
   strand,
   tss_tolerance = 20L,
   tes_tolerance = 20L,
-  splice_site_threshold = 100L
+  splice_site_threshold = 100L,
+  mxe_as_event = FALSE
 )
 }
 \arguments{
@@ -42,12 +43,18 @@ it is called partial intron retention (Partial_IR_5/Partial_IR_3). Default
 examined. Set \code{Inf} to report every boundary shift as A5SS/A3SS,
 so that no Partial_IR events are produced (the convention of most
 event-based splicing tools). Must be a single positive number.}
+
+\item{mxe_as_event}{Logical (default FALSE). If TRUE, the two SE events of
+a mutually exclusive exon pair are reported with \code{event_type = "MXE"}
+instead of \code{"SE"}. Pairs are flagged in \code{mxe_id} either way.}
 }
 \value{
 A tibble of detected events with columns: gene_id,
 reference_isoform_id, comparator_isoform_id, event_type, direction, chr,
 five_prime, three_prime, strand, bp_diff, missing_terminal_exons,
-orphan_terminal_exons, ir_split_exons, ref_junctions, comp_junctions.
+orphan_terminal_exons, ir_split_exons, ref_junctions, comp_junctions,
+mxe_id. \code{mxe_id} links the two halves of a mutually exclusive exon
+pair (see Details) and is NA for every other event.
 Returns a zero-row tibble if no events detected.
 }
 \description{
@@ -61,6 +68,17 @@ reference/comparator pair:
 IR -> Boundary (A5SS/A3SS/Partial_IR) -> SE/Missing_Internal
 \item Terminal events (Alt_TSS/Alt_TES, always runs)
 }
+
+\strong{Mutually exclusive exons.} A skipped exon (SE) is an internal exon
+present in only one isoform whose two neighboring exons each overlap an
+exon of the other isoform. An SE LOSS exon (reference only) and an SE GAIN
+exon (comparator only) form a mutually exclusive exon (MXE) pair when they
+do not overlap and no exon of either isoform lies between them, so both sit
+between the same neighboring exons. Each SE exon joins at most one pair;
+candidates are paired in genomic order. Both rows of a pair get the same
+\code{mxe_id}. By default they keep \code{event_type = "SE"}; with
+\code{mxe_as_event = TRUE} both rows are reported as \code{"MXE"}, each
+keeping its LOSS/GAIN direction.
 }
 \examples{
 # Two isoforms: reference has 3 exons, comparator skips the middle one

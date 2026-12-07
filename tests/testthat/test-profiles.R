@@ -262,3 +262,51 @@ test_that("buildProfiles: checkpoint from another threshold is not resumed", {
                   checkpoint_dir = ckpt_dir, splice_site_threshold = Inf),
     "Checkpoint input mismatch")
 })
+
+test_that("buildProfiles counts MXE pairs and relabels them on request", {
+  mk <- function(starts, ends, id) {
+    data.frame(chr = "chr1", exon_start = as.integer(starts),
+               exon_end = as.integer(ends), strand = "+", gene_id = "g",
+               transcript_id = id)
+  }
+  ref <- mk(c(100, 300, 700), c(200, 400, 800), "ref")
+  cmp <- mk(c(100, 500, 700), c(200, 600, 800), "cmp")
+  ev_default <- detectEvents(ref, cmp, "g", "ref", "cmp", "+")
+  ev_relabel <- detectEvents(ref, cmp, "g", "ref", "cmp", "+",
+                             mxe_as_event = TRUE)
+  prof <- function(ev) tibble::tibble(
+    gene_id = "g", n_alt_tss = 0L, n_alt_tes = 0L, tss_changed = FALSE,
+    tes_changed = FALSE, n_a5ss = 0L, n_a3ss = 0L, n_partial_ir = 0L,
+    n_ir = 0L, n_ir_diff = 0L, n_missing_internal = 0L,
+    n_se = sum(ev$event_type == "SE"),
+    n_mxe = length(unique(stats::na.omit(ev$mxe_id))),
+    n_events = nrow(ev), junction_similarity = NA_real_,
+    detailed_events = list(ev))
+  s1 <- summarizeProfiles(prof(ev_default))
+  s2 <- summarizeProfiles(prof(ev_relabel))
+  expect_equal(s1$n_mxe_pairs, 1L)
+  expect_equal(unname(s1$event_counts["SE"]), 2L)
+  expect_false("MXE" %in% names(s1$event_counts))
+  expect_equal(unname(s2$event_counts["MXE"]), 2L)
+  expect_equal(unname(s2$event_counts["SE"]), 0L)
+})
+
+test_that("buildProfiles passes mxe_as_event through and adds n_mxe", {
+  pairs_df <- data.frame(
+    gene_id = test_pairs_raw$gene_id,
+    reference_isoform_id = test_pairs_raw$isoform_A,
+    comparator_isoform_id = test_pairs_raw$isoform_B,
+    strand = test_pairs_raw$strand, stringsAsFactors = FALSE)
+  d <- buildProfiles(pairs_df, test_structures, test_union_exons,
+                     test_isoform_union_mapping, verbose = FALSE)
+  m <- buildProfiles(pairs_df, test_structures, test_union_exons,
+                     test_isoform_union_mapping, verbose = FALSE,
+                     mxe_as_event = TRUE)
+  expect_true("n_mxe" %in% names(d))
+  expect_equal(d$n_mxe, m$n_mxe)
+  expect_equal(m$n_se, d$n_se - 2L * d$n_mxe)
+  expect_true(all(m$reconstruction_status == "PASS"))
+  expect_error(buildProfiles(pairs_df, test_structures, test_union_exons,
+                             test_isoform_union_mapping, verbose = FALSE,
+                             mxe_as_event = NA), "mxe_as_event")
+})

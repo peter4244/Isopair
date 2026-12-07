@@ -166,6 +166,41 @@ under `Inf` equals the default A5SS/A3SS and Partial_IR totals combined.
 `detectEvents()` takes the same argument for a single pair. Any other positive
 value moves the cut-off (for example `splice_site_threshold = 50`).
 
+## Skipped exons, cassette exons and mutually exclusive exons
+
+An internal exon present in only one isoform is a skipped exon (SE) when its
+two neighboring exons each overlap an exon of the other isoform, and a
+missing internal exon (Missing_Internal) otherwise. SE events carry a
+direction, so the category covers both cases: **LOSS** is an exon of the
+reference that the comparator skips, and **GAIN** is an exon only the
+comparator includes, such as a poison cassette exon. To separate the two,
+filter on `direction`.
+
+A **mutually exclusive exon** (MXE) pair is an SE LOSS exon and an SE GAIN
+exon that do not overlap and have no exon of either isoform between them, so
+both sit between the same neighboring exons. Isopair always flags such pairs:
+both rows get the same `mxe_id` in the detailed events, and `buildProfiles()`
+counts the pairs in `n_mxe`. By default the two events stay in the SE
+category. Set `mxe_as_event = TRUE` to report them as event type `"MXE"`
+instead (each row keeps its LOSS/GAIN direction, and they leave `n_se`):
+
+```{r mxe}
+ref <- data.frame(chr = "chr1", exon_start = c(100L, 300L, 700L),
+  exon_end = c(200L, 400L, 800L), strand = "+", gene_id = "g",
+  transcript_id = "ref")
+comp <- data.frame(chr = "chr1", exon_start = c(100L, 500L, 700L),
+  exon_end = c(200L, 600L, 800L), strand = "+", gene_id = "g",
+  transcript_id = "comp")
+
+# Default: two SE events linked by mxe_id
+detectEvents(ref, comp, "g", "ref", "comp", "+")[,
+  c("event_type", "direction", "five_prime", "three_prime", "mxe_id")]
+
+# One parameter reports them as MXE
+detectEvents(ref, comp, "g", "ref", "comp", "+", mxe_as_event = TRUE)[,
+  c("event_type", "direction", "five_prime", "three_prime", "mxe_id")]
+```
+
 ## Examining detailed events
 
 Each profile row contains a nested `detailed_events` tibble. Access it with

@@ -45,7 +45,7 @@ reconstructReference <- function(comparator_exons, events) {
   # Separate events into internal vs terminal
   internal_events_raw <- events[events$event_type %in%
     c("IR", "IR_diff_5", "IR_diff_3", "IR_diff_5_3",
-      "SE", "Missing_Internal", "A5SS", "A3SS",
+      "SE", "MXE", "Missing_Internal", "A5SS", "A3SS",
       "Partial_IR_5", "Partial_IR_3"), ]
 
   # Filter out Partial_IR events overlapping with IR events
@@ -85,7 +85,7 @@ reconstructReference <- function(comparator_exons, events) {
     order_priority <- dplyr::case_when(
       internal_events$event_type %in%
         c("IR", "IR_diff_5", "IR_diff_3", "IR_diff_5_3") ~ 1L,
-      internal_events$event_type == "SE" ~ 2L,
+      internal_events$event_type %in% c("SE", "MXE") ~ 2L,
       TRUE ~ 3L
     )
     internal_events <- internal_events[order(order_priority), ]
@@ -279,7 +279,7 @@ verifyReconstruction <- function(original_exons, reconstructed_exons, strand,
   direction <- event$direction
 
   # SE / Missing_Internal
-  if (event_type %in% c("SE", "Missing_Internal")) {
+  if (event_type %in% c("SE", "MXE", "Missing_Internal")) {
     event_start <- min(event$five_prime, event$three_prime)
     event_end <- max(event$five_prime, event$three_prime)
 

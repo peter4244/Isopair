@@ -268,8 +268,9 @@ metaAnalyzePairSets <- function(comparison_list, verbose = TRUE) {
     (profiles$n_alt_tes > 0L)
   profiles$has_boundary <- (profiles$n_a5ss > 0L) |
     (profiles$n_a3ss > 0L)
+  n_mxe_ev <- if (.mxeRelabelled(profiles)) profiles$n_mxe else 0L
   profiles$has_inclusion <- (profiles$n_se > 0L) |
-    (profiles$n_missing_internal > 0L)
+    (profiles$n_missing_internal > 0L) | (n_mxe_ev > 0L)
   profiles$has_partial_ret <- profiles$n_partial_ir > 0L
   profiles$has_full_ret <- (profiles$n_ir + profiles$n_ir_diff) > 0L
 
@@ -339,11 +340,9 @@ metaAnalyzePairSets <- function(comparison_list, verbose = TRUE) {
   a <- .addEventBinary(profiles_a)
   b <- .addEventBinary(profiles_b)
 
-  event_flags <- c("has_alt_tss", "has_alt_tes", "has_a5ss", "has_a3ss",
-                    "has_se", "has_missing_internal", "has_ir",
-                    "has_partial_ir")
-  event_names <- c("Alt_TSS", "Alt_TES", "A5SS", "A3SS",
-                    "SE", "Missing_Internal", "IR", "Partial_IR")
+  fs <- .eventFlagSet(profiles_a, profiles_b)
+  event_flags <- fs$flags
+  event_names <- fs$names
 
   n_a <- nrow(a)
   n_b <- nrow(b)
@@ -778,11 +777,9 @@ metaAnalyzePairSets <- function(comparison_list, verbose = TRUE) {
   a_bin <- .addEventBinary(a_paired)
   b_bin <- .addEventBinary(b_paired)
 
-  event_flags <- c("has_alt_tss", "has_alt_tes", "has_a5ss", "has_a3ss",
-                    "has_se", "has_missing_internal", "has_ir",
-                    "has_partial_ir")
-  event_names <- c("Alt_TSS", "Alt_TES", "A5SS", "A3SS",
-                    "SE", "Missing_Internal", "IR", "Partial_IR")
+  fs <- .eventFlagSet(a_paired, b_paired)
+  event_flags <- fs$flags
+  event_names <- fs$names
 
   mcnemar_tests <- list()
   mcnemar_p <- numeric(length(event_flags))

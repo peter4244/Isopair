@@ -45,11 +45,27 @@
 #'   examined. Set \code{Inf} to report every boundary shift as A5SS/A3SS,
 #'   so that no Partial_IR events are produced (the convention of most
 #'   event-based splicing tools). Must be a single positive number.
+#' @param mxe_as_event Logical (default FALSE). If TRUE, the two SE events of
+#'   a mutually exclusive exon pair are reported with \code{event_type = "MXE"}
+#'   instead of \code{"SE"}. Pairs are flagged in \code{mxe_id} either way.
 #' @return A tibble of detected events with columns: gene_id,
 #'   reference_isoform_id, comparator_isoform_id, event_type, direction, chr,
 #'   five_prime, three_prime, strand, bp_diff, missing_terminal_exons,
-#'   orphan_terminal_exons, ir_split_exons, ref_junctions, comp_junctions.
+#'   orphan_terminal_exons, ir_split_exons, ref_junctions, comp_junctions,
+#'   mxe_id. \code{mxe_id} links the two halves of a mutually exclusive exon
+#'   pair (see Details) and is NA for every other event.
 #'   Returns a zero-row tibble if no events detected.
+#' @details
+#' \strong{Mutually exclusive exons.} A skipped exon (SE) is an internal exon
+#' present in only one isoform whose two neighboring exons each overlap an
+#' exon of the other isoform. An SE LOSS exon (reference only) and an SE GAIN
+#' exon (comparator only) form a mutually exclusive exon (MXE) pair when they
+#' do not overlap and no exon of either isoform lies between them, so both sit
+#' between the same neighboring exons. Each SE exon joins at most one pair;
+#' candidates are paired in genomic order. Both rows of a pair get the same
+#' \code{mxe_id}. By default they keep \code{event_type = "SE"}; with
+#' \code{mxe_as_event = TRUE} both rows are reported as \code{"MXE"}, each
+#' keeping its LOSS/GAIN direction.
 #' @examples
 #' # Two isoforms: reference has 3 exons, comparator skips the middle one
 #' ref_exons <- data.frame(
@@ -74,9 +90,11 @@
 detectEvents <- function(reference_exons, comparator_exons,
                          gene_id, reference_id, comparator_id, strand,
                          tss_tolerance = 20L, tes_tolerance = 20L,
-                         splice_site_threshold = 100L) {
+                         splice_site_threshold = 100L,
+                         mxe_as_event = FALSE) {
 
   .checkSpliceSiteThreshold(splice_site_threshold)
+  .checkFlag(mxe_as_event, "mxe_as_event")
 
   # Order exons biologically (TSS -> TES)
   ref_ordered <- .orderExonsBiological(reference_exons, strand)
@@ -578,7 +596,10 @@ detectEvents <- function(reference_exons, comparator_exons,
     )
   }
 
-  if (length(all_events) > 0L) return(dplyr::bind_rows(all_events))
+  if (length(all_events) > 0L) {
+    events <- dplyr::bind_rows(all_events)
+    return(.annotateMxe(events, ref_ordered, comp_ordered, mxe_as_event))
+  }
   tibble::tibble()
 }
 
@@ -1026,4 +1047,49 @@ detectEvents <- function(reference_exons, comparator_exons,
          call. = FALSE)
   }
   invisible(TRUE)
+}
+
+
+# Validate a single TRUE/FALSE argument.
+.checkFlag <- function(x, name) {
+  if (!is.logical(x) || length(x) != 1L || is.na(x)) {
+    stop(name, " must be TRUE or FALSE.", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# Mutually exclusive exons: pair each SE LOSS exon (reference only) with an SE
+# GAIN exon (comparator only) when the two do not overlap and no exon of either
+# isoform lies between them. Each exon joins at most one pair; candidates are
+# taken in genomic order. Adds integer column mxe_id (NA when not in a pair);
+# with as_event = TRUE, paired rows get event_type "MXE".
+#' @keywords internal
+.annotateMxe <- function(events, ref_exons, comp_exons, as_event = FALSE) {
+  events$mxe_id <- NA_integer_
+  is_se <- events$event_type == "SE"
+  loss <- which(is_se & events$direction == "LOSS")
+  gain <- which(is_se & events$direction == "GAIN")
+  if (length(loss) == 0L || length(gain) == 0L) return(events)
+
+  lo <- pmin(events$five_prime, events$three_prime)
+  hi <- pmax(events$five_prime, events$three_prime)
+  loss <- loss[order(lo[loss])]
+  gain <- gain[order(lo[gain])]
+  all_start <- c(ref_exons$exon_start, comp_exons$exon_start)
+  all_end <- c(ref_exons$exon_end, comp_exons$exon_end)
+
+  next_id <- 1L
+  for (i in loss) {
+    for (j in gain) {
+      if (!is.na(events$mxe_id[j])) next
+      if (lo[i] <= hi[j] && lo[j] <= hi[i]) next          # overlapping exons
+      gap <- if (hi[i] < lo[j]) c(hi[i], lo[j]) else c(hi[j], lo[i])
+      if (any(all_start > gap[1L] & all_end < gap[2L])) next  # exon in between
+      events$mxe_id[c(i, j)] <- next_id
+      next_id <- next_id + 1L
+      break
+    }
+  }
+  if (as_event) events$event_type[!is.na(events$mxe_id)] <- "MXE"
+  events
 }

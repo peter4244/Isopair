@@ -25,6 +25,11 @@
 #'   Partial_IR_5/Partial_IR_3 when it is at or above (default 100). Set
 #'   \code{Inf} to report every boundary shift as A5SS/A3SS, with no
 #'   Partial_IR category. See the "Boundary events" section of the vignette.
+#' @param mxe_as_event Passed to [detectEvents()]. Mutually exclusive exon
+#'   pairs (an SE LOSS and an SE GAIN exon with no exon of either isoform
+#'   between them) are always counted in \code{n_mxe}. By default their two
+#'   events stay in the SE category (\code{n_se}); with \code{TRUE} they are
+#'   reported as event type \code{"MXE"} and leave \code{n_se}.
 #' @return A tibble of splicing choice profiles with one row per pair.
 #' @examples
 #' gtf_path <- system.file("extdata", "example_small.gtf", package = "Isopair")
@@ -50,9 +55,11 @@ buildProfiles <- function(pairs, structures, union_exons,
                           verify = TRUE, verbose = TRUE,
                           checkpoint_dir = NULL,
                           checkpoint_interval = 1000L,
-                          splice_site_threshold = 100L) {
+                          splice_site_threshold = 100L,
+                          mxe_as_event = FALSE) {
 
   .checkSpliceSiteThreshold(splice_site_threshold)
+  .checkFlag(mxe_as_event, "mxe_as_event")
   if (verbose) message(sprintf("Building profiles for %d pairs...", nrow(pairs)))
 
   # Auto-lookup strand if not in pairs
@@ -91,9 +98,11 @@ buildProfiles <- function(pairs, structures, union_exons,
       # Checkpoints written before splice_site_threshold existed used 100.
       ckpt_threshold <- if (is.null(latest$splice_site_threshold)) 100L else
         latest$splice_site_threshold
+      ckpt_mxe <- isTRUE(latest$mxe_as_event)
       if (latest$n_pairs == nrow(pairs) &&
           latest$first_pair == input_fingerprint &&
-          ckpt_threshold == splice_site_threshold) {
+          ckpt_threshold == splice_site_threshold &&
+          ckpt_mxe == mxe_as_event) {
         profiles <- latest$profiles
         start_idx <- latest$last_index + 1L
         if (verbose) {
@@ -148,7 +157,8 @@ buildProfiles <- function(pairs, structures, union_exons,
     events <- detectEvents(
       ref_for_detect, comp_for_detect,
       gene, ref_id, comp_id, gene_strand,
-      splice_site_threshold = splice_site_threshold
+      splice_site_threshold = splice_site_threshold,
+      mxe_as_event = mxe_as_event
     )
 
     # Reconstruction verification
@@ -200,12 +210,15 @@ buildProfiles <- function(pairs, structures, union_exons,
       n_ir_diff <- sum(grepl("^IR_diff", events$event_type))
       n_alt_tss <- sum(events$event_type == "Alt_TSS")
       n_alt_tes <- sum(events$event_type == "Alt_TES")
+      n_mxe <- if ("mxe_id" %in% names(events)) {
+        length(unique(events$mxe_id[!is.na(events$mxe_id)]))
+      } else 0L
       tss_changed <- n_alt_tss > 0L
       tes_changed <- n_alt_tes > 0L
     } else {
       n_a5ss <- 0L; n_a3ss <- 0L; n_partial_ir <- 0L
       n_ir <- 0L; n_se <- 0L; n_missing_internal <- 0L
-      n_ir_diff <- 0L; n_alt_tss <- 0L; n_alt_tes <- 0L
+      n_ir_diff <- 0L; n_alt_tss <- 0L; n_alt_tes <- 0L; n_mxe <- 0L
       tss_changed <- FALSE; tes_changed <- FALSE
     }
 
@@ -274,6 +287,7 @@ buildProfiles <- function(pairs, structures, union_exons,
       n_partial_ir = n_partial_ir,
       n_ir = n_ir,
       n_se = n_se,
+      n_mxe = n_mxe,
       n_missing_internal = n_missing_internal,
       n_ir_diff = n_ir_diff,
       n_alt_tss = n_alt_tss,
@@ -312,6 +326,7 @@ buildProfiles <- function(pairs, structures, union_exons,
         n_pairs = nrow(pairs),
         first_pair = input_fingerprint,
         splice_site_threshold = splice_site_threshold,
+        mxe_as_event = mxe_as_event,
         profiles = profiles
       )
       tmp_path <- file.path(checkpoint_dir,
@@ -355,28 +370,36 @@ buildProfiles <- function(pairs, structures, union_exons,
 #' Compute summary statistics across a set of splicing choice profiles.
 #'
 #' @param profiles A tibble from [buildProfiles()].
-#' @return A named list of summary statistics.
+#' @return A named list of summary statistics. \code{event_counts} counts
+#'   events by type (with an \code{MXE} entry, two events per pair, only when
+#'   profiles were built with \code{mxe_as_event = TRUE});
+#'   \code{n_mxe_pairs} counts mutually exclusive exon pairs.
 #' @examples
 #' data(example_profiles)
 #' summarizeProfiles(example_profiles)
 #' @export
 summarizeProfiles <- function(profiles) {
+  n_mxe <- if ("n_mxe" %in% names(profiles)) sum(profiles$n_mxe) else 0L
+  counts <- c(
+    Alt_TSS = sum(profiles$n_alt_tss),
+    Alt_TES = sum(profiles$n_alt_tes),
+    A5SS = sum(profiles$n_a5ss),
+    A3SS = sum(profiles$n_a3ss),
+    SE = sum(profiles$n_se),
+    Missing_Internal = sum(profiles$n_missing_internal),
+    IR = sum(profiles$n_ir),
+    IR_diff = sum(profiles$n_ir_diff),
+    Partial_IR = sum(profiles$n_partial_ir)
+  )
+  # With mxe_as_event = TRUE the two events of each pair are typed "MXE"
+  if (.mxeRelabelled(profiles)) counts <- c(counts, MXE = 2L * n_mxe)
   list(
     n_profiles = nrow(profiles),
     n_genes = dplyr::n_distinct(profiles$gene_id),
     total_events = sum(profiles$n_events),
     mean_events_per_profile = mean(profiles$n_events),
-    event_counts = c(
-      Alt_TSS = sum(profiles$n_alt_tss),
-      Alt_TES = sum(profiles$n_alt_tes),
-      A5SS = sum(profiles$n_a5ss),
-      A3SS = sum(profiles$n_a3ss),
-      SE = sum(profiles$n_se),
-      Missing_Internal = sum(profiles$n_missing_internal),
-      IR = sum(profiles$n_ir),
-      IR_diff = sum(profiles$n_ir_diff),
-      Partial_IR = sum(profiles$n_partial_ir)
-    ),
+    event_counts = counts,
+    n_mxe_pairs = n_mxe,
     pct_tss_changed = 100 * mean(profiles$tss_changed, na.rm = TRUE),
     pct_tes_changed = 100 * mean(profiles$tes_changed, na.rm = TRUE),
     mean_junction_similarity = mean(profiles$junction_similarity, na.rm = TRUE)

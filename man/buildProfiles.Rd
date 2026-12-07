@@ -13,7 +13,8 @@ buildProfiles(
   verbose = TRUE,
   checkpoint_dir = NULL,
   checkpoint_interval = 1000L,
-  splice_site_threshold = 100L
+  splice_site_threshold = 100L,
+  mxe_as_event = FALSE
 )
 }
 \arguments{
@@ -46,6 +47,12 @@ boundary is called A5SS/A3SS when the shift is below this many bp and
 Partial_IR_5/Partial_IR_3 when it is at or above (default 100). Set
 \code{Inf} to report every boundary shift as A5SS/A3SS, with no
 Partial_IR category. See the "Boundary events" section of the vignette.}
+
+\item{mxe_as_event}{Passed to \code{\link[=detectEvents]{detectEvents()}}. Mutually exclusive exon
+pairs (an SE LOSS and an SE GAIN exon with no exon of either isoform
+between them) are always counted in \code{n_mxe}. By default their two
+events stay in the SE category (\code{n_se}); with \code{TRUE} they are
+reported as event type \code{"MXE"} and leave \code{n_se}.}
 }
 \value{
 A tibble of splicing choice profiles with one row per pair.
