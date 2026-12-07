@@ -13,6 +13,8 @@
 # 12 event types in 4 categories:
 #   Terminal: Alt_TSS, Alt_TES
 #   Boundary: A5SS, A3SS, Partial_IR_5, Partial_IR_3
+#     (shift < splice_site_threshold -> A5SS/A3SS, else Partial_IR; Inf
+#      disables Partial_IR)
 #   Exon-level: SE, Missing_Internal
 #   Intron retention: IR, IR_diff_5, IR_diff_3, IR_diff_5_3
 
@@ -35,8 +37,14 @@
 #' @param strand Gene strand ("+" or "-").
 #' @param tss_tolerance TSS change detection tolerance in bp (default 20).
 #' @param tes_tolerance TES change detection tolerance in bp (default 20).
-#' @param splice_site_threshold Boundary difference below this is a splice site
-#'   event (A5SS/A3SS); at or above is partial intron retention (default 100).
+#' @param splice_site_threshold Length rule for boundary events, in bp. When an
+#'   exon boundary differs between the two isoforms, a shift below this value
+#'   is called an alternative splice site (A5SS/A3SS) and a shift at or above
+#'   it is called partial intron retention (Partial_IR_5/Partial_IR_3). Default
+#'   100. The split uses shift length only; splice-site sequence is not
+#'   examined. Set \code{Inf} to report every boundary shift as A5SS/A3SS,
+#'   so that no Partial_IR events are produced (the convention of most
+#'   event-based splicing tools). Must be a single positive number.
 #' @return A tibble of detected events with columns: gene_id,
 #'   reference_isoform_id, comparator_isoform_id, event_type, direction, chr,
 #'   five_prime, three_prime, strand, bp_diff, missing_terminal_exons,
@@ -67,6 +75,8 @@ detectEvents <- function(reference_exons, comparator_exons,
                          gene_id, reference_id, comparator_id, strand,
                          tss_tolerance = 20L, tes_tolerance = 20L,
                          splice_site_threshold = 100L) {
+
+  .checkSpliceSiteThreshold(splice_site_threshold)
 
   # Order exons biologically (TSS -> TES)
   ref_ordered <- .orderExonsBiological(reference_exons, strand)
@@ -1002,4 +1012,18 @@ detectEvents <- function(reference_exons, comparator_exons,
 .formatJunctions <- function(jxn_vec) {
   if (length(jxn_vec) == 0L) return("")
   paste(jxn_vec, collapse = ",")
+}
+
+
+# Validate splice_site_threshold: one positive, non-missing number (Inf allowed).
+.checkSpliceSiteThreshold <- function(splice_site_threshold) {
+  if (!is.numeric(splice_site_threshold) ||
+      length(splice_site_threshold) != 1L ||
+      is.na(splice_site_threshold) ||
+      splice_site_threshold <= 0) {
+    stop("splice_site_threshold must be a single positive number ",
+         "(use Inf to report all boundary shifts as A5SS/A3SS).",
+         call. = FALSE)
+  }
+  invisible(TRUE)
 }

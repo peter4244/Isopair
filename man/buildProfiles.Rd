@@ -12,7 +12,8 @@ buildProfiles(
   verify = TRUE,
   verbose = TRUE,
   checkpoint_dir = NULL,
-  checkpoint_interval = 1000L
+  checkpoint_interval = 1000L,
+  splice_site_threshold = 100L
 )
 }
 \arguments{
@@ -39,6 +40,12 @@ files are removed.}
 
 \item{checkpoint_interval}{Integer; save a checkpoint every this many pairs
 (default 1000). Only used when \code{checkpoint_dir} is not NULL.}
+
+\item{splice_site_threshold}{Passed to \code{\link[=detectEvents]{detectEvents()}}. A shifted exon
+boundary is called A5SS/A3SS when the shift is below this many bp and
+Partial_IR_5/Partial_IR_3 when it is at or above (default 100). Set
+\code{Inf} to report every boundary shift as A5SS/A3SS, with no
+Partial_IR category. See the "Boundary events" section of the vignette.}
 }
 \value{
 A tibble of splicing choice profiles with one row per pair.

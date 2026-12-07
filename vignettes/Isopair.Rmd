@@ -135,6 +135,37 @@ perspective. **LOSS** means the comparator lost sequence relative to the
 reference (the reference has more). **GAIN** means the comparator gained
 sequence (the reference has less).
 
+## Boundary events: alternative splice site vs partial intron retention
+
+When an exon boundary differs between the two isoforms, Isopair classifies the
+shift by its length alone. A shift shorter than `splice_site_threshold`
+(default 100 bp) is an alternative splice site (A5SS or A3SS). A shift of
+100 bp or more is partial intron retention (Partial_IR_5 or Partial_IR_3).
+The sequence at the splice sites is not examined. The 100 bp cut-off is a
+convention that separates short boundary shifts from long exon extensions;
+it does not correspond to a known biological boundary.
+
+Most event-based splicing tools have no partial intron retention category and
+call every boundary shift an alternative 5' or 3' splice site. To get that
+behaviour, set `splice_site_threshold = Inf`:
+
+```{r boundary-threshold}
+profiles_no_pir <- buildProfiles(pairs, structures,
+  ue$union_exons, ue$isoform_union_mapping, verbose = FALSE,
+  splice_site_threshold = Inf)
+
+# Boundary event counts under each convention
+c(default_A5SS_A3SS = sum(profiles$n_a5ss + profiles$n_a3ss),
+  default_Partial_IR = sum(profiles$n_partial_ir),
+  inf_A5SS_A3SS = sum(profiles_no_pir$n_a5ss + profiles_no_pir$n_a3ss),
+  inf_Partial_IR = sum(profiles_no_pir$n_partial_ir))
+```
+
+Every boundary event is kept; only its label changes, so the A5SS/A3SS total
+under `Inf` equals the default A5SS/A3SS and Partial_IR totals combined.
+`detectEvents()` takes the same argument for a single pair. Any other positive
+value moves the cut-off (for example `splice_site_threshold = 50`).
+
 ## Examining detailed events
 
 Each profile row contains a nested `detailed_events` tibble. Access it with

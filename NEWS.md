@@ -1,3 +1,20 @@
+# Isopair 0.99.5
+
+## New features
+
+* `buildProfiles()` gains a `splice_site_threshold` argument, passed to
+  `detectEvents()`. A shifted exon boundary is called A5SS/A3SS when the shift
+  is below the threshold and Partial_IR_5/Partial_IR_3 at or above it (default
+  100 bp, unchanged). `splice_site_threshold = Inf` reports every boundary
+  shift as A5SS/A3SS, with no Partial_IR category. Previously the argument was
+  available only in `detectEvents()`.
+* `detectEvents()` and `buildProfiles()` now check that `splice_site_threshold`
+  is a single positive number.
+* Checkpoints written by `buildProfiles()` record the threshold; a checkpoint
+  from a different threshold is not resumed.
+* The vignette has a new section, "Boundary events: alternative splice site vs
+  partial intron retention".
+
 # Isopair 0.99.4
 
 ## New features

@@ -20,6 +20,11 @@
 #'   files are removed.
 #' @param checkpoint_interval Integer; save a checkpoint every this many pairs
 #'   (default 1000). Only used when \code{checkpoint_dir} is not NULL.
+#' @param splice_site_threshold Passed to [detectEvents()]. A shifted exon
+#'   boundary is called A5SS/A3SS when the shift is below this many bp and
+#'   Partial_IR_5/Partial_IR_3 when it is at or above (default 100). Set
+#'   \code{Inf} to report every boundary shift as A5SS/A3SS, with no
+#'   Partial_IR category. See the "Boundary events" section of the vignette.
 #' @return A tibble of splicing choice profiles with one row per pair.
 #' @examples
 #' gtf_path <- system.file("extdata", "example_small.gtf", package = "Isopair")
@@ -44,8 +49,10 @@ buildProfiles <- function(pairs, structures, union_exons,
                           isoform_union_mapping,
                           verify = TRUE, verbose = TRUE,
                           checkpoint_dir = NULL,
-                          checkpoint_interval = 1000L) {
+                          checkpoint_interval = 1000L,
+                          splice_site_threshold = 100L) {
 
+  .checkSpliceSiteThreshold(splice_site_threshold)
   if (verbose) message(sprintf("Building profiles for %d pairs...", nrow(pairs)))
 
   # Auto-lookup strand if not in pairs
@@ -81,8 +88,12 @@ buildProfiles <- function(pairs, structures, union_exons,
                                    full.names = TRUE))
     if (length(ckpt_files) > 0L) {
       latest <- readRDS(ckpt_files[length(ckpt_files)])
+      # Checkpoints written before splice_site_threshold existed used 100.
+      ckpt_threshold <- if (is.null(latest$splice_site_threshold)) 100L else
+        latest$splice_site_threshold
       if (latest$n_pairs == nrow(pairs) &&
-          latest$first_pair == input_fingerprint) {
+          latest$first_pair == input_fingerprint &&
+          ckpt_threshold == splice_site_threshold) {
         profiles <- latest$profiles
         start_idx <- latest$last_index + 1L
         if (verbose) {
@@ -136,7 +147,8 @@ buildProfiles <- function(pairs, structures, union_exons,
     # Detect events
     events <- detectEvents(
       ref_for_detect, comp_for_detect,
-      gene, ref_id, comp_id, gene_strand
+      gene, ref_id, comp_id, gene_strand,
+      splice_site_threshold = splice_site_threshold
     )
 
     # Reconstruction verification
@@ -299,6 +311,7 @@ buildProfiles <- function(pairs, structures, union_exons,
         last_index = idx,
         n_pairs = nrow(pairs),
         first_pair = input_fingerprint,
+        splice_site_threshold = splice_site_threshold,
         profiles = profiles
       )
       tmp_path <- file.path(checkpoint_dir,

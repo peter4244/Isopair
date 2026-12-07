@@ -120,3 +120,79 @@ test_that("multi-event detection works", {
 
   expect_gt(nrow(events), 1)
 })
+
+# splice_site_threshold: Inf removes the Partial_IR category ----------------
+
+.boundaryEventsAllPairs <- function(threshold) {
+  out <- lapply(seq_len(nrow(test_pairs_raw)), function(i) {
+    p <- test_pairs_raw[i, ]
+    r <- test_exons[test_exons$gene_id == p$gene_id &
+                    test_exons$isoform_id == p$isoform_A, ]
+    cmp <- test_exons[test_exons$gene_id == p$gene_id &
+                      test_exons$isoform_id == p$isoform_B, ]
+    s <- unique(r$strand)[1]
+    ev <- detectEvents(r, cmp, p$gene_id, p$isoform_A, p$isoform_B, s,
+                       splice_site_threshold = threshold)
+    status <- if (nrow(ev) == 0) {
+      verifyReconstruction(r, cmp, s)$status
+    } else {
+      rec <- reconstructReference(
+        cmp[, c("chr", "exon_start", "exon_end", "strand", "gene_id",
+                "transcript_id")], ev)
+      verifyReconstruction(r, rec, s)$status
+    }
+    list(events = ev, status = status)
+  })
+  list(events = dplyr::bind_rows(lapply(out, `[[`, "events")),
+       status = vapply(out, `[[`, character(1), "status"))
+}
+
+test_that("splice_site_threshold = Inf relabels Partial_IR as A5SS/A3SS", {
+  default <- .boundaryEventsAllPairs(100L)
+  no_pir <- .boundaryEventsAllPairs(Inf)
+
+  # The test set contains Partial_IR events at the default threshold
+  expect_gt(sum(grepl("^Partial_IR", default$events$event_type)), 0)
+  # ...and none at Inf
+  expect_equal(sum(grepl("^Partial_IR", no_pir$events$event_type)), 0)
+
+  # Same boundary events, relabelled: 5' and 3' totals are preserved
+  five <- c("A5SS", "Partial_IR_5"); three <- c("A3SS", "Partial_IR_3")
+  expect_equal(sum(no_pir$events$event_type == "A5SS"),
+               sum(default$events$event_type %in% five))
+  expect_equal(sum(no_pir$events$event_type == "A3SS"),
+               sum(default$events$event_type %in% three))
+  # Other event types are unchanged
+  other <- function(e) sort(e$event_type[!e$event_type %in% c(five, three)])
+  expect_equal(other(no_pir$events), other(default$events))
+
+  # Reconstruction still succeeds for every pair
+  expect_true(all(no_pir$status == "PASS"))
+})
+
+test_that("splice_site_threshold moves the A5SS / Partial_IR_5 cut-off", {
+  ref <- data.frame(chr = "chr1", exon_start = c(100L, 500L, 900L),
+                    exon_end = c(200L, 600L, 1000L), strand = "+",
+                    gene_id = "g", transcript_id = "ref")
+  # Comparator's first exon donor extended by 150 bp
+  cmp <- ref; cmp$exon_end[1] <- 350L; cmp$transcript_id <- "cmp"
+  type_at <- function(thr) {
+    ev <- detectEvents(ref, cmp, "g", "ref", "cmp", "+",
+                       splice_site_threshold = thr)
+    ev$event_type[ev$event_type %in% c("A5SS", "Partial_IR_5")]
+  }
+  expect_equal(type_at(100L), "Partial_IR_5")
+  expect_equal(type_at(151L), "A5SS")
+  expect_equal(type_at(150L), "Partial_IR_5")
+  expect_equal(type_at(Inf), "A5SS")
+})
+
+test_that("splice_site_threshold is validated", {
+  ref <- data.frame(chr = "chr1", exon_start = 100L, exon_end = 200L,
+                    strand = "+", gene_id = "g", transcript_id = "ref")
+  for (bad in list(0, -5, NA_real_, c(50, 100), "100")) {
+    expect_error(detectEvents(ref, ref, "g", "ref", "ref", "+",
+                              splice_site_threshold = bad),
+                 "splice_site_threshold")
+  }
+})

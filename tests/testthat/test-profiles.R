@@ -214,3 +214,51 @@ test_that("summarizeProfiles returns expected structure", {
   expect_true("n_genes" %in% names(summary))
   expect_true("event_counts" %in% names(summary))
 })
+
+test_that("buildProfiles passes splice_site_threshold to detectEvents", {
+  pairs_df <- data.frame(
+    gene_id = test_pairs_raw$gene_id,
+    reference_isoform_id = test_pairs_raw$isoform_A,
+    comparator_isoform_id = test_pairs_raw$isoform_B,
+    strand = test_pairs_raw$strand,
+    stringsAsFactors = FALSE
+  )
+  default <- buildProfiles(pairs_df, test_structures, test_union_exons,
+                           test_isoform_union_mapping, verbose = FALSE)
+  no_pir <- buildProfiles(pairs_df, test_structures, test_union_exons,
+                          test_isoform_union_mapping, verbose = FALSE,
+                          splice_site_threshold = Inf)
+
+  expect_gt(sum(default$n_partial_ir), 0)
+  expect_equal(sum(no_pir$n_partial_ir), 0)
+  expect_equal(sum(no_pir$n_a5ss + no_pir$n_a3ss),
+               sum(default$n_a5ss + default$n_a3ss + default$n_partial_ir))
+  expect_true(all(no_pir$reconstruction_status == "PASS"))
+  expect_error(buildProfiles(pairs_df, test_structures, test_union_exons,
+                             test_isoform_union_mapping, verbose = FALSE,
+                             splice_site_threshold = 0),
+               "splice_site_threshold")
+})
+
+test_that("buildProfiles: checkpoint from another threshold is not resumed", {
+  ckpt_dir <- file.path(tempdir(), "isopair_ckpt_test_threshold")
+  on.exit(unlink(ckpt_dir, recursive = TRUE), add = TRUE)
+  dir.create(ckpt_dir)
+  pairs_df <- data.frame(
+    gene_id = test_pairs_raw$gene_id[1:5],
+    reference_isoform_id = test_pairs_raw$isoform_A[1:5],
+    comparator_isoform_id = test_pairs_raw$isoform_B[1:5],
+    strand = test_pairs_raw$strand[1:5],
+    stringsAsFactors = FALSE
+  )
+  saveRDS(list(last_index = 2L, n_pairs = 5L,
+               first_pair = paste(pairs_df$reference_isoform_id[1],
+                                  pairs_df$comparator_isoform_id[1]),
+               splice_site_threshold = 100L, profiles = list()),
+          file.path(ckpt_dir, "checkpoint_000002.rds"))
+  expect_warning(
+    buildProfiles(pairs_df, test_structures, test_union_exons,
+                  test_isoform_union_mapping, verify = FALSE, verbose = FALSE,
+                  checkpoint_dir = ckpt_dir, splice_site_threshold = Inf),
+    "Checkpoint input mismatch")
+})

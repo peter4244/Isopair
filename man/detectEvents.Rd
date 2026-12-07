@@ -34,8 +34,14 @@ chr, exon_start, exon_end, strand, gene_id, transcript_id.}
 
 \item{tes_tolerance}{TES change detection tolerance in bp (default 20).}
 
-\item{splice_site_threshold}{Boundary difference below this is a splice site
-event (A5SS/A3SS); at or above is partial intron retention (default 100).}
+\item{splice_site_threshold}{Length rule for boundary events, in bp. When an
+exon boundary differs between the two isoforms, a shift below this value
+is called an alternative splice site (A5SS/A3SS) and a shift at or above
+it is called partial intron retention (Partial_IR_5/Partial_IR_3). Default
+100. The split uses shift length only; splice-site sequence is not
+examined. Set \code{Inf} to report every boundary shift as A5SS/A3SS,
+so that no Partial_IR events are produced (the convention of most
+event-based splicing tools). Must be a single positive number.}
 }
 \value{
 A tibble of detected events with columns: gene_id,
